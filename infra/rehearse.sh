@@ -20,6 +20,7 @@ for target in local staging production; do
   cmp "$kit/code/worker.mjs" "$scratch/$target/worker.mjs"
 done
 bash infra/local-check.sh "$kit"
+node infra/release.mjs verify "$kit" "$backend_sha" "$frontend_sha" >/dev/null
 
 cp -R "$kit" "$scratch/alterado"
 printf '\n' >> "$scratch/alterado/public/app.mjs"
@@ -27,7 +28,10 @@ if node infra/release.mjs verify "$scratch/alterado" >"$scratch/verify.log" 2>&1
   echo "Kit alterado foi aceito." >&2
   exit 1
 fi
-grep -Fq 'SHA-256 divergente: public/app.mjs' "$scratch/verify.log"
+if ! grep -Fq 'SHA-256 divergente: public/app.mjs' "$scratch/verify.log"; then
+  cat "$scratch/verify.log" >&2
+  exit 1
+fi
 
 # Prova de referência elegível sem criar/remover tags nos repositórios de trabalho.
 git init --quiet --initial-branch=main "$scratch/git"

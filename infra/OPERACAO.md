@@ -2,7 +2,7 @@
 
 ## Ensaio sem conta
 
-Execute `bash infra/rehearse.sh ../frontend` com as dependências do [README](../README.md). Ele gera os dois builds, confirma referência de release em Git temporário, testa a recusa de um kit adulterado, executa Wrangler com `--dry-run` nos três alvos e verifica HTTP em workerd no loopback. A CI de PR roda sem segredos. O job de integração usa um checkout público de frontend por SHA quando as variáveis abaixo estiverem preenchidas. Os quatro YAML podem ser checados localmente com actionlint **1.7.12** a partir de cada repositório.
+Execute `bash infra/rehearse.sh ../frontend` com as dependências do [README](../README.md). Ele gera os dois builds, confirma referência de release em Git temporário, testa a recusa de um kit adulterado, executa Wrangler com `--dry-run` nos três alvos e verifica HTTP em workerd no loopback, com o estado do emulador fora do kit. A CI de PR roda sem segredos. O job de integração usa um checkout público de frontend por SHA quando as variáveis abaixo estiverem preenchidas. Os quatro YAML podem ser checados localmente com actionlint **1.7.12** a partir de cada repositório.
 
 ## Pré-condições da primeira implantação autorizada
 
@@ -16,7 +16,7 @@ Execute `bash infra/rehearse.sh ../frontend` com as dependências do [README](..
 
 1. Mesclar os PRs revisados de backend e frontend. Define-se a versão de release com tag anotada `pcaonline-vMAJOR.MINOR.PATCH` no HEAD de `main` do backend. A tag é usada apenas após a CI verde. Se houver mudança no OpenAPI, revisar o backend primeiro, atualizar o snapshot/cliente no frontend, testar o par e liberar os dois builds juntos.
 2. Acionar [staging](../.github/workflows/staging.yml) manualmente em `main`, informando a tag e o SHA completo do frontend já em `main`. O workflow verifica as referências, compila, testa e publica o kit somente após o gate de staging. No kit entram somente os seis arquivos estáticos, a resposta gerada e o adaptador numa única entrada JS, três configurações verificadas e o manifesto SHA-256. O smoke após implantação compara os bytes servidos, valida cliente/API e testa rejeições.
-3. Conferir o smoke, painel Workers Free, revisão exibida e ausência de erro na demo. Guardar tag, SHAs dos dois repositórios, ID e tentativa do run e versão do Worker. O artefato imutável `staged-<tentativa>` é publicado somente após o smoke e retido por 14 dias.
+3. Conferir o smoke, painel Workers Free, revisão exibida e ausência de erro na demo. Guardar tag, SHAs dos dois repositórios, ID e tentativa do run e versão do Worker. O artefato imutável `staged-<tentativa>` é publicado somente após o smoke e retido por 14 dias. Se staging precisar ser reexecutado, use a opção de repetir todos os jobs para gerar o candidato da nova tentativa.
 4. Acionar [produção](../.github/workflows/production.yml) manualmente em `main` com a mesma tag e ID do run. A validação exige execução de staging no próprio repositório, workflow conhecido, HEAD da tag e conclusão de sucesso. O job de produção aguarda aprovação, verifica o manifesto e aplica os mesmos bytes usando a configuração de produção do kit. O smoke confere a nova resposta e os assets. Os deploys são serializados por ambiente e as credenciais só entram no passo Wrangler.
 
 ## Rollback de aplicação

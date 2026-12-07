@@ -10,7 +10,7 @@
     "check": "node infra/check-docs.mjs .",
     "pack:release": "node infra/release.mjs pack",
     "verify:release": "node infra/release.mjs verify",
-    "dev": "wrangler dev --config .release/wrangler-local.json --ip 127.0.0.1 --port 8787",
+    "dev": "wrangler dev --config .release/wrangler-local.json --ip 127.0.0.1 --port 8787 --persist-to .wrangler/local-state",
     "dry-run": "wrangler deploy --dry-run --config .release/wrangler-local.json --outdir .wrangler/dry-run"
   },
   "devDependencies": {"ajv": "8.17.1", "wrangler": "4.171.1"}
