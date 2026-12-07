@@ -1,0 +1,70 @@
+name: CI backend
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - run: npm install --global npm@11.6.2 --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install -r science/requirements.lock && python -m pip check
+      - run: npm run check && npm test
+      - run: python -m unittest science.test_pca jobs.test_jobs -v
+
+  integration:
+    # A variável aponta para o repositório público de código e para um commit
+    # de frontend compatível. Nenhum secret é disponibilizado a PRs.
+    if: vars.PCAONLINE_FRONTEND_REPOSITORY != '' && vars.PCAONLINE_FRONTEND_CI_SHA != ''
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validar referência do frontend
+        env:
+          WEB_SHA: ${{ vars.PCAONLINE_FRONTEND_CI_SHA }}
+        run: '[[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ vars.PCAONLINE_FRONTEND_REPOSITORY }}
+          ref: ${{ vars.PCAONLINE_FRONTEND_CI_SHA }}
+          path: companion-frontend
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.6.2 --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npm run build
+          npm --prefix companion-frontend test
+          node infra/release.mjs pack companion-frontend .release "$GITHUB_SHA" "$(git -C companion-frontend rev-parse HEAD)"
+          npm run dry-run
+          bash infra/local-check.sh

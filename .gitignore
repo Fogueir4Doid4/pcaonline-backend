@@ -1,0 +1,12 @@
+dist/
+.release/
+.wrangler/
+.venv/
+node_modules/
+__pycache__/
+.env*
+.dev.vars*
+
+*.sqlite*
+*.db
+/companion-frontend/

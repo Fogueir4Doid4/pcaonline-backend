@@ -1,0 +1,17 @@
+{
+  "name": "pcaonline-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": "24.22.3", "npm": "11.6.2"},
+  "scripts": {
+    "build": "node infra/build.mjs",
+    "test": "npm run build && node --test --test-isolation=none api/test.mjs",
+    "check": "node infra/check-docs.mjs .",
+    "pack:release": "node infra/release.mjs pack",
+    "verify:release": "node infra/release.mjs verify",
+    "dev": "wrangler dev --config .release/wrangler-local.json --ip 127.0.0.1 --port 8787",
+    "dry-run": "wrangler deploy --dry-run --config .release/wrangler-local.json --outdir .wrangler/dry-run"
+  },
+  "devDependencies": {"ajv": "8.17.1", "wrangler": "4.171.1"}
+}

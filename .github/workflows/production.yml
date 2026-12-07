@@ -1,0 +1,105 @@
+name: Promover release para produção
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: A mesma tag anotada validada em staging
+        required: true
+        type: string
+      staging_run_id:
+        description: ID do run de staging concluído com sucesso
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: pcaonline-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      release_sha: ${{ steps.ref.outputs.sha }}
+      staging_attempt: ${{ steps.ref.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: ref
+        name: Verificar release e run de staging bem-sucedido
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_RUN_ID: ${{ inputs.staging_run_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          [[ "$STAGING_RUN_ID" =~ ^[0-9]+$ ]]
+          sha="$(bash infra/release-ref.sh "$RELEASE_TAG")"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$STAGING_RUN_ID")"
+          attempt="$(jq -er --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+            select(.path == ".github/workflows/staging.yml"
+              and .event == "workflow_dispatch"
+              and .head_branch == "main"
+              and .head_sha == $sha
+              and .head_repository.full_name == $repo
+              and .status == "completed"
+              and .conclusion == "success") | .run_attempt
+          ' <<< "$run")"
+          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          printf 'sha=%s\nattempt=%s\n' "$sha" "$attempt" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Exigir produção autorizada e plano Free verificado
+        env:
+          ENABLED: ${{ vars.PCAONLINE_DEPLOY_ENABLED }}
+          PLAN: ${{ vars.PCAONLINE_CLOUDFLARE_PLAN }}
+        run: test "$ENABLED" = true && test "$PLAN" = free
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.validate.outputs.release_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.6.2 --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: staged-${{ needs.validate.outputs.staging_attempt }}
+          run-id: ${{ inputs.staging_run_id }}
+          github-token: ${{ github.token }}
+          path: .release
+      - name: Verificar o kit validado e o alvo de produção
+        env:
+          RELEASE_SHA: ${{ needs.validate.outputs.release_sha }}
+          ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+        run: |
+          node infra/release.mjs verify .release
+          jq -e --arg sha "$RELEASE_SHA" '.backend == $sha' .release/manifest.json >/dev/null
+          [[ "$ENDPOINT" =~ ^https://pcaonline\.[a-z0-9-]+\.workers\.dev/?$ ]]
+      - name: Promover kit sem rebuild
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+          ./node_modules/.bin/wrangler deploy --config .release/wrangler-production.json
+      - name: Smoke de produção
+        env:
+          ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+        run: node infra/smoke.mjs production "$ENDPOINT" .release

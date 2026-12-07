@@ -1,0 +1,132 @@
+name: Validar release em staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag anotada do backend já integrada à main
+        required: true
+        type: string
+      frontend_sha:
+        description: SHA completo do commit de frontend já integrado à main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pcaonline-staging
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      WEB_SHA: ${{ inputs.frontend_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: refs
+        name: Verificar tag e referência do frontend
+        run: |
+          test "$(bash infra/release-ref.sh "$RELEASE_TAG")" = "$GITHUB_SHA"
+          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ vars.PCAONLINE_FRONTEND_REPOSITORY }}
+          ref: ${{ inputs.frontend_sha }}
+          path: companion-frontend
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirmar origem e elegibilidade do frontend
+        env:
+          WEB_REPOSITORY: ${{ vars.PCAONLINE_FRONTEND_REPOSITORY }}
+        run: |
+          [[ "$WEB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          git -C companion-frontend merge-base --is-ancestor "$WEB_SHA" refs/remotes/origin/main
+          test "$(git -C companion-frontend rev-parse HEAD)" = "$WEB_SHA"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - run: npm install --global npm@11.6.2 --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install -r science/requirements.lock && python -m unittest science.test_pca jobs.test_jobs -v
+      - run: npm run check && npm test
+      - run: |
+          npm --prefix companion-frontend run check
+          npm --prefix companion-frontend test
+          node infra/release.mjs pack companion-frontend .release "$GITHUB_SHA" "$WEB_SHA"
+          npm run dry-run
+          bash infra/local-check.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: candidate-${{ github.run_attempt }}
+          path: .release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: staging
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Exigir staging autorizado e plano Free verificado
+        env:
+          ENABLED: ${{ vars.PCAONLINE_DEPLOY_ENABLED }}
+          PLAN: ${{ vars.PCAONLINE_CLOUDFLARE_PLAN }}
+        run: test "$ENABLED" = true && test "$PLAN" = free
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.6.2 --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: candidate-${{ github.run_attempt }}
+          path: .release
+      - name: Verificar integridade e alvo de staging
+        env:
+          WEB_SHA: ${{ inputs.frontend_sha }}
+          ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+        run: |
+          node infra/release.mjs verify .release "$GITHUB_SHA" "$WEB_SHA"
+          [[ "$ENDPOINT" =~ ^https://pcaonline-staging\.[a-z0-9-]+\.workers\.dev/?$ ]]
+      - name: Implantar kit em staging
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+          ./node_modules/.bin/wrangler deploy --config .release/wrangler-staging.json
+      - name: Smoke do kit implantado
+        env:
+          ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+        run: node infra/smoke.mjs staging "$ENDPOINT" .release
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: staged-${{ github.run_attempt }}
+          path: .release/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

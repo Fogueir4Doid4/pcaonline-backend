@@ -1,0 +1,62 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "pcaOnline · API da demonstração", "version": "1.0.0"},
+  "paths": {
+    "/api/v1/demo": {
+      "get": {
+        "operationId": "getDemo",
+        "summary": "Resultado pré-calculado de uma PCA com dados sintéticos",
+        "responses": {
+          "200": {"description": "Demonstração", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Demo"}}}},
+          "405": {"description": "Método indisponível", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Demo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["contractSha256", "dataset", "algorithm", "internalCentering", "rank", "variance", "samples"],
+        "properties": {
+          "contractSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "dataset": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "synthetic", "rows", "columns"],
+            "properties": {
+              "id": {"const": "bancada-v1"},
+              "synthetic": {"const": true},
+              "rows": {"const": 12},
+              "columns": {"const": 5}
+            }
+          },
+          "algorithm": {"const": "pca-exata-v0"},
+          "internalCentering": {"const": true},
+          "rank": {"type": "integer", "minimum": 2, "maximum": 5},
+          "variance": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "items": {"type": "number", "minimum": 0, "maximum": 1}
+          },
+          "samples": {
+            "type": "array", "minItems": 12, "maxItems": 12,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["id", "scores", "q"],
+              "properties": {
+                "id": {"type": "string", "pattern": "^S(0[1-9]|1[0-2])$"},
+                "scores": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+                "q": {"type": "number", "minimum": 0}
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object", "additionalProperties": false,
+        "required": ["code"],
+        "properties": {"code": {"enum": ["not_found", "method_not_allowed"]}}
+      }
+    }
+  }
+}
