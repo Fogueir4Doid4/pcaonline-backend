@@ -1,4 +1,4 @@
-name: Validar release em staging
+name: Validar demonstração em staging restrito
 
 on:
   workflow_dispatch:
@@ -112,6 +112,12 @@ jobs:
         run: |
           node infra/release.mjs verify .release "$GITHUB_SHA" "$WEB_SHA"
           [[ "$ENDPOINT" =~ ^https://pcaonline-staging\.[a-z0-9-]+\.workers\.dev/?$ ]]
+      - name: Verificar Cloudflare Access antes do deploy
+        env:
+          ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+          PCAONLINE_ACCESS_CLIENT_ID: ${{ secrets.PCAONLINE_ACCESS_CLIENT_ID }}
+          PCAONLINE_ACCESS_CLIENT_SECRET: ${{ secrets.PCAONLINE_ACCESS_CLIENT_SECRET }}
+        run: node infra/smoke.mjs staging "$ENDPOINT" .release --access-only
       - name: Implantar kit em staging
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -122,6 +128,8 @@ jobs:
       - name: Smoke do kit implantado
         env:
           ENDPOINT: ${{ vars.PCAONLINE_ENDPOINT }}
+          PCAONLINE_ACCESS_CLIENT_ID: ${{ secrets.PCAONLINE_ACCESS_CLIENT_ID }}
+          PCAONLINE_ACCESS_CLIENT_SECRET: ${{ secrets.PCAONLINE_ACCESS_CLIENT_SECRET }}
         run: node infra/smoke.mjs staging "$ENDPOINT" .release
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

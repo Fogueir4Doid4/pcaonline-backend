@@ -1,6 +1,6 @@
 # pcaOnline backend
 
-O Worker HTTP entrega o resultado de uma PCA sintética 12 × 5 e os assets da demonstração. O núcleo Python reproduz a PCA centrada de pipeline vazio; a prova separada de SQLite executa jobs locais com autorização por proprietário fornecido por um chamador confiável.
+O Worker HTTP entrega o resultado de uma PCA sintética 12 × 5 e os assets da demonstração e do Guia de PCA trilíngue. O núcleo Python reproduz a PCA centrada de pipeline vazio; a prova separada de SQLite executa jobs locais com autorização por proprietário fornecido por um chamador confiável.
 
 ## Instalação, testes e build
 
@@ -30,15 +30,9 @@ db="$(mktemp -d)/demo.sqlite"
 
 ## Integração local e workflows
 
-Com o frontend na pasta irmã e os dois repositórios com commits:
+Com o frontend na pasta irmã, execute `npm run dev` a partir do backend para abrir [a demonstração e o Guia de PCA](http://127.0.0.1:8788/). O comando monta um kit temporário com os dois builds atuais, incluindo mudanças locais ainda sem commit. Reinicie após editar. Em um checkout conjunto, use `bash iniciar_pcaonline.sh --demonstracao` na raiz para o mesmo efeito.
 
-```bash
-npm --prefix ../frontend run build
-node infra/release.mjs pack ../frontend .release "$(git rev-parse HEAD)" "$(git -C ../frontend rev-parse HEAD)"
-npm run dev
-```
-
-Abra `http://127.0.0.1:8787/`. Em outro terminal, da pasta backend, execute `node infra/smoke.mjs local http://127.0.0.1:8787 .release`. O empacotamento exige um destino novo. Para repetir todo o ensaio com destino temporário, execute `bash infra/rehearse.sh ../frontend`. O ensaio usa o HTTP de loopback e o dry-run dos três alvos. A [operação hospedada](infra/OPERACAO.md) descreve as proteções e procedimentos ainda dependentes de autorização e provisionamento.
+Para conferir o kit de uma release, use `npm run dev -- --kit CAMINHO_DO_KIT` no checkout de backend correspondente. O smoke HTTP usa essa opção para executar o kit com a configuração de produção em workerd local e confere o SHA-256 dos assets servidos e a resposta da API. `--porta` seleciona outra porta de loopback. Execute `bash infra/rehearse.sh ../frontend` para ensaiar os três alvos de release. Veja a [operação hospedada](infra/OPERACAO.md).
 
 ## Diretórios
 
@@ -50,7 +44,9 @@ Abra `http://127.0.0.1:8787/`. Em outro terminal, da pasta backend, execute `nod
 | [authorization](authorization/) | Regra de proprietário da prova local |
 | [persistence](persistence/) | SQLite, integridade de datasets/resultados e transições de job |
 | [jobs](jobs/) | Orquestração e processo de ajuste local confiável |
-| [infra](infra/) | Build, composição do kit, smoke e operação |
+| [infra](infra/) | Build, composição do kit, prévia, smoke e operação |
 | [.github/workflows](.github/workflows/) | CI, staging manual e promoção manual |
 
 O Worker publicado nesta linha de entrega seria somente uma demonstração sintética sem upload ou ajustes sob demanda. A prova local persistente tem contexto confiável e não oferece sessões web, APIs privadas nem isolamento entre contas externas.
+
+O ensaio hospedado da demonstração requer staging protegido por Cloudflare Access. O workflow público fica bloqueado até a bancada funcional ser validada em staging. A [operação](infra/OPERACAO.md) define credenciais e verificações do ensaio.

@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { copyFile, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const backend = fileURLToPath(new URL("../", import.meta.url));
 export const targets = ["local", "staging", "production"];
-export const assetFiles = ["_headers", "app.mjs", "client.mjs", "contract.mjs", "index.html", "style.css"];
+export const assetFiles = [
+  "_headers", "app.mjs", "client.mjs", "contract.mjs", "guia.html", "guide.css", "guide.mjs",
+  "guide/curves.mjs", "guide/en.mjs", "guide/es.mjs", "guide/plot.mjs", "guide/pt.mjs",
+  "i18n.mjs", "index.html", "messages.mjs", "style.css",
+].sort();
 const payloadFiles = [
   "code/worker.mjs", ...assetFiles.map((name) => `public/${name}`),
   ...targets.map((target) => `wrangler-${target}.json`),
@@ -91,7 +95,11 @@ async function pack(frontend, folder, backendSha, frontendSha) {
   await mkdir(join(folder, "public"));
   await mkdir(join(folder, "code"));
   await copyFile(join(backend, "dist/worker.mjs"), join(folder, "code/worker.mjs"));
-  for (const file of assetFiles) await copyFile(join(assets, file), join(folder, "public", file));
+  for (const file of assetFiles) {
+    const output = join(folder, "public", file);
+    await mkdir(dirname(output), { recursive: true });
+    await copyFile(join(assets, file), output);
+  }
   for (const target of targets) {
     await writeFile(join(folder, `wrangler-${target}.json`), JSON.stringify(config(target), null, 2) + "\n");
   }

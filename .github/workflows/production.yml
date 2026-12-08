@@ -29,6 +29,10 @@ jobs:
       release_sha: ${{ steps.ref.outputs.sha }}
       staging_attempt: ${{ steps.ref.outputs.attempt }}
     steps:
+      - name: Suspender publicação até validar a bancada funcional
+        run: |
+          echo '::error::Este fluxo só empacota a demonstração sintética. A publicação exige a paridade funcional da bancada em staging.'
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0

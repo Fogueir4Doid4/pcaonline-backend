@@ -5,7 +5,7 @@
   "science/wasm-probe.mjs", "authorization/local.py", "persistence/sqlite.py",
   "jobs/demo.py", "jobs/worker.py", "jobs/test_jobs.py",
   "infra/build.mjs", "infra/release.mjs", "infra/release-ref.sh", "infra/smoke.mjs",
-  "infra/local-check.sh", "infra/rehearse.sh", "infra/OPERACAO.md",
+  "infra/preview.sh", "infra/local-check.sh", "infra/rehearse.sh", "infra/OPERACAO.md",
   ".github/workflows/ci.yml", ".github/workflows/staging.yml",
   ".github/workflows/production.yml", ".github/pull_request_template.md"
 ]
